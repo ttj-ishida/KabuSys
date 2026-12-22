@@ -23,6 +23,7 @@ from kabusys.operations.manual_trades import (
     delete_manual_trade,
     evaluate_manual_positions,
     list_manual_trades,
+    normalize_stock_code,
 )
 
 
@@ -31,6 +32,13 @@ def _parse_date(raw: str) -> date:
         return date.fromisoformat(raw)
     except ValueError as exc:
         raise argparse.ArgumentTypeError("YYYY-MM-DD 形式で指定してください") from exc
+
+
+def _stock_code(raw: str) -> str:
+    try:
+        return normalize_stock_code(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
 def _positive_int(raw: str) -> int:
@@ -209,7 +217,11 @@ def _prompt(label: str, *, default: str | None = None) -> str:
 
 def _cmd_wizard(args: argparse.Namespace) -> int:
     target_date = _parse_date(_prompt("約定日 YYYY-MM-DD", default=date.today().isoformat()))
-    code = _prompt("銘柄コード")
+    try:
+        code = normalize_stock_code(_prompt("銘柄コード（4 桁または 5 桁）"))
+    except ValueError as exc:
+        print(f"ERROR: {exc}")
+        return 1
     side = _prompt("売買 BUY/SELL").lower()
     qty = _positive_int(_prompt("数量"))
     price = _non_negative_float(_prompt("約定単価"))
@@ -267,7 +279,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     add = sub.add_parser("add", help="手動約定を1件入力する")
     add.add_argument("--date", required=True, type=_parse_date, help="約定日 YYYY-MM-DD")
-    add.add_argument("--code", required=True, help="銘柄コード")
+    add.add_argument(
+        "--code",
+        required=True,
+        type=_stock_code,
+        help="銘柄コード（4 桁または 5 桁。4 桁は 5 桁にそろえて登録する）",
+    )
     add.add_argument("--side", required=True, choices=["BUY", "SELL", "buy", "sell"])
     add.add_argument("--qty", required=True, type=_positive_int, help="約定数量")
     add.add_argument("--price", required=True, type=_non_negative_float, help="約定単価")

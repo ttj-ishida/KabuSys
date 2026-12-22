@@ -34,26 +34,26 @@ NOW = datetime(2026, 10, 13, 21, 10)
 def _seed(conn: duckdb.DuckDBPyConnection, sig_date: date = D_SIG) -> None:
     conn.execute(
         "INSERT INTO stocks (code, name) VALUES "
-        "('7203','トヨタ自動車'),('6758','ソニーG'),('8306','三菱UFJ'),('4063','信越化学')"
+        "('72030','トヨタ自動車'),('67580','ソニーG'),('83060','三菱UFJ'),('40630','信越化学')"
     )
     conn.execute(
         "INSERT INTO signal_queue (signal_id, date, code, side, size, order_type, price, status) "
-        "VALUES ('q1', ?, '7203', 'buy', 100, 'market', 3000, 'pending'),"
-        "       ('q2', ?, '6758', 'buy', 200, 'market', NULL, 'pending'),"
+        "VALUES ('q1', ?, '72030', 'buy', 100, 'market', 3000, 'pending'),"
+        "       ('q2', ?, '67580', 'buy', 200, 'market', NULL, 'pending'),"
         "       ('q3', ?, '9984', 'buy', 100, 'market', 9000, 'filled'),"
         "       ('q4', DATE '2026-10-01', '1301', 'buy', 100, 'market', 500, 'pending')",
         [sig_date, sig_date, sig_date],
     )
     conn.execute(
         "INSERT INTO signals (date, code, side, score, signal_rank) VALUES "
-        "(?, '7203', 'buy', 0.8, 1), (?, '6758', 'buy', 0.7, 2),"
-        "(?, '8306', 'sell', NULL, NULL), (?, '4063', 'sell', NULL, NULL)",
+        "(?, '72030', 'buy', 0.8, 1), (?, '67580', 'buy', 0.7, 2),"
+        "(?, '83060', 'sell', NULL, NULL), (?, '40630', 'sell', NULL, NULL)",
         [sig_date] * 4,
     )
     for d, code, close in [
-        (date(2026, 10, 1), "6758", 2400),
-        (sig_date, "6758", 2500),
-        (sig_date, "8306", 1100),
+        (date(2026, 10, 1), "67580", 2400),
+        (sig_date, "67580", 2500),
+        (sig_date, "83060", 1100),
     ]:
         conn.execute(
             "INSERT INTO prices_daily (date, code, open, high, low, close, volume) "
@@ -62,16 +62,16 @@ def _seed(conn: duckdb.DuckDBPyConnection, sig_date: date = D_SIG) -> None:
         )
     conn.execute(
         "INSERT INTO positions (date, code, position_size, avg_price) VALUES "
-        "(?, '7203', 100, 2900), (?, '4063', 400, 5000)",
+        "(?, '72030', 100, 2900), (?, '40630', 400, 5000)",
         [sig_date, sig_date],
     )
     conn.execute(
         "INSERT INTO manual_action_queue (action_id, date, code, action, qty, reason) "
-        "VALUES ('a1', ?, '8306', 'sell_candidate', 300, 'stop_loss')",
+        "VALUES ('a1', ?, '83060', 'sell_candidate', 300, 'stop_loss')",
         [sig_date],
     )
-    add_manual_trade(conn, ManualTradeInput(date(2026, 10, 1), "6758", "buy", 50, 2400))
-    add_manual_trade(conn, ManualTradeInput(date(2026, 10, 1), "8306", "buy", 300, 1000))
+    add_manual_trade(conn, ManualTradeInput(date(2026, 10, 1), "67580", "buy", 50, 2400))
+    add_manual_trade(conn, ManualTradeInput(date(2026, 10, 1), "83060", "buy", 300, 1000))
     # 登録時刻を現実的な値に固定（シグナル生成 21:00 より前）
     conn.execute(
         "UPDATE manual_trades SET created_at = CAST(trade_date AS TIMESTAMP) + INTERVAL 9 HOUR"
@@ -132,12 +132,12 @@ def test_evening_buy_candidates(conn):
     # 未来日の終値（参照してはいけない）
     conn.execute(
         "INSERT INTO prices_daily (date, code, open, high, low, close, volume) "
-        "VALUES (DATE '2026-10-20', '6758', 9999, 9999, 9999, 9999, 1000)"
+        "VALUES (DATE '2026-10-20', '67580', 9999, 9999, 9999, 9999, 1000)"
     )
     r = _collect(conn)
     assert r.signal_date == D_SIG
     codes = [b.code for b in r.buy_candidates]
-    assert codes == ["7203", "6758"]  # 順位順・filled/他日付は除外
+    assert codes == ["72030", "67580"]  # 順位順・filled/他日付は除外
     toyota, sony = r.buy_candidates
     assert toyota.name == "トヨタ自動車"
     assert toyota.size == 100
@@ -160,14 +160,14 @@ def test_evening_buy_candidates(conn):
 def test_evening_sell_candidates(conn):
     r = _collect(conn)
     sells = {s.code: s for s in r.sell_candidates}
-    assert set(sells) == {"8306", "4063"}
-    assert sells["8306"].manual is True
-    assert sells["8306"].manual_qty == 300
-    assert sells["8306"].reason == "stop_loss"
-    assert sells["8306"].name == "三菱UFJ"
-    assert sells["4063"].manual is False
-    assert sells["4063"].auto_qty == 400
-    assert sells["4063"].reason is None
+    assert set(sells) == {"83060", "40630"}
+    assert sells["83060"].manual is True
+    assert sells["83060"].manual_qty == 300
+    assert sells["83060"].reason == "stop_loss"
+    assert sells["83060"].name == "三菱UFJ"
+    assert sells["40630"].manual is False
+    assert sells["40630"].auto_qty == 400
+    assert sells["40630"].reason is None
 
 
 def test_evening_limits_and_utilization(conn):
@@ -194,7 +194,7 @@ def test_evening_stale_signal_skips_buys(conn):
     assert r.signal_date == D_SIG
     assert any("2026-10-13" in w for w in r.warnings)
     assert r.buy_candidates == []
-    assert [b.code for b in r.skipped_buys] == ["7203", "6758"]
+    assert [b.code for b in r.skipped_buys] == ["72030", "67580"]
     assert r.status == "BUY_SKIPPED"
     assert len(r.sell_candidates) == 2
 
@@ -203,10 +203,10 @@ def test_evening_stale_signal_skips_buys(conn):
 
 
 def test_manual_trade_after_signal_date_skips_that_buy(conn):
-    add_manual_trade(conn, ManualTradeInput(D_NEXT, "7203", "buy", 100, 3010))
+    add_manual_trade(conn, ManualTradeInput(D_NEXT, "72030", "buy", 100, 3010))
     r = _collect(conn, phase="morning", report_date=D_NEXT, sqlite_path=None)
-    assert [b.code for b in r.buy_candidates] == ["6758"]
-    assert [b.code for b in r.skipped_buys] == ["7203"]
+    assert [b.code for b in r.buy_candidates] == ["67580"]
+    assert [b.code for b in r.skipped_buys] == ["72030"]
     assert r.skipped_buys[0].skip_reason == (
         "シグナル生成後に保有が変わりました。株数を再確認してください"
     )
@@ -217,23 +217,23 @@ def test_manual_trade_after_signal_date_skips_that_buy(conn):
 
 def test_manual_trade_registered_after_signal_created_skips_buy(conn):
     # 約定日はシグナル日と同じだが、登録がシグナル生成（21:00）より後
-    add_manual_trade(conn, ManualTradeInput(D_SIG, "6758", "buy", 10, 2500))
+    add_manual_trade(conn, ManualTradeInput(D_SIG, "67580", "buy", 10, 2500))
     conn.execute(
         "UPDATE manual_trades SET created_at = TIMESTAMP '2026-10-13 21:30:00' "
-        "WHERE code = '6758' AND trade_date = DATE '2026-10-13'"
+        "WHERE code = '67580' AND trade_date = DATE '2026-10-13'"
     )
     r = _collect(conn)
-    assert [b.code for b in r.buy_candidates] == ["7203"]
-    assert [b.code for b in r.skipped_buys] == ["6758"]
+    assert [b.code for b in r.buy_candidates] == ["72030"]
+    assert [b.code for b in r.skipped_buys] == ["67580"]
 
 
 def test_add_on_uses_holdings_as_of_signal_date(conn):
     # 10/13 21:00 生成のシグナル。10/14 に手動で 6758 を 30 株買い増し → 見送り。
     # 保有表示はシグナル時点（50 株）
-    add_manual_trade(conn, ManualTradeInput(D_NEXT, "6758", "buy", 30, 2500))
+    add_manual_trade(conn, ManualTradeInput(D_NEXT, "67580", "buy", 30, 2500))
     r = _collect(conn, phase="morning", report_date=D_NEXT)
     sony = r.skipped_buys[0]
-    assert sony.code == "6758"
+    assert sony.code == "67580"
     assert sony.held_qty == 50
     assert "保有 50 株 → 目標 250 株（差分 200 株を買う）" in format_markdown(r)
 
@@ -305,10 +305,10 @@ def test_warns_when_buy_signals_but_no_queue(conn):
 
 def test_manual_holdings_ignored_when_disabled(conn):
     r = _collect(conn, manual_trading_enabled=False)
-    sony = next(b for b in r.buy_candidates if b.code == "6758")
+    sony = next(b for b in r.buy_candidates if b.code == "67580")
     assert sony.held_qty == 0
     assert sony.add_on is False
-    toyota = next(b for b in r.buy_candidates if b.code == "7203")
+    toyota = next(b for b in r.buy_candidates if b.code == "72030")
     assert toyota.held_qty == 100  # 自動保有はそのまま
 
 
@@ -336,7 +336,7 @@ def test_script_date_help_mentions_current_state():
 def test_morning_picks_previous_trading_day(conn, tmp_path):
     r = _collect(conn, phase="morning", report_date=D_NEXT, stop_flag_path=tmp_path / "x.flag")
     assert r.signal_date == D_SIG
-    assert [b.code for b in r.buy_candidates] == ["7203", "6758"]
+    assert [b.code for b in r.buy_candidates] == ["72030", "67580"]
     assert r.skipped_buys == []
     assert r.stop_flag is False
     assert r.data_freshness_ok is True
@@ -349,12 +349,12 @@ def test_morning_stale_signal_skips_all_buys(conn, tmp_path):
     )
     assert r2.signal_date == D_SIG
     assert r2.buy_candidates == []
-    assert [b.code for b in r2.skipped_buys] == ["7203", "6758"]
+    assert [b.code for b in r2.skipped_buys] == ["72030", "67580"]
     assert any("シグナル" in reason for reason in r2.buy_skip_reasons)
     assert any("古い" in w for w in r2.warnings)
     assert r2.status == "BUY_SKIPPED"
     # SELL は常に表示
-    assert {s.code for s in r2.sell_candidates} == {"8306", "4063"}
+    assert {s.code for s in r2.sell_candidates} == {"83060", "40630"}
 
 
 def test_morning_stop_flag_skips_all_buys(conn, tmp_path):
@@ -423,7 +423,7 @@ def test_partial_tables_read_only(tmp_path):
         " created_at TIMESTAMP)"
     )
     c.execute(
-        "INSERT INTO signal_queue VALUES ('q', ?, '7203', 'buy', 100, 'market', 3000, 'pending', NULL)",
+        "INSERT INTO signal_queue VALUES ('q', ?, '72030', 'buy', 100, 'market', 3000, 'pending', NULL)",
         [D_SIG],
     )
     c.close()
@@ -432,8 +432,8 @@ def test_partial_tables_read_only(tmp_path):
         r = _collect(ro)
     finally:
         ro.close()
-    assert [b.code for b in r.buy_candidates] == ["7203"]
-    assert r.buy_candidates[0].name == "7203"  # stocks なし → コード
+    assert [b.code for b in r.buy_candidates] == ["72030"]
+    assert r.buy_candidates[0].name == "72030"  # stocks なし → コード
     assert r.buy_candidates[0].held_qty == 0
     assert any("signals" in w for w in r.warnings)
 
@@ -466,8 +466,8 @@ def test_json_roundtrip(conn):
     assert data["phase"] == "evening"
     assert data["report_date"] == "2026-10-13"
     assert data["signal_date"] == "2026-10-13"
-    assert data["buy_candidates"][0]["code"] == "7203"
-    assert data["sell_candidates"][0]["code"] in {"8306", "4063"}
+    assert data["buy_candidates"][0]["code"] == "72030"
+    assert data["sell_candidates"][0]["code"] in {"83060", "40630"}
 
 
 def test_line_message_morning(conn, tmp_path):
@@ -483,10 +483,10 @@ def test_line_message_morning(conn, tmp_path):
     assert "2026-10-14" in msg
     assert "ステータス: OK" in msg
     assert "BUY 2件" in msg
-    assert "7203 トヨタ自動車  100株  300,000円 [買い増し]" in msg
+    assert "72030 トヨタ自動車  100株  300,000円 [買い増し]" in msg
     assert "SELL 2件" in msg
-    assert "8306 三菱UFJ  300株 (損切り) [手動保有]" in msg
-    assert "4063 信越化学  400株" in msg
+    assert "83060 三菱UFJ  300株 (損切り) [手動保有]" in msg
+    assert "40630 信越化学  400株" in msg
 
 
 def test_line_message_buy_skipped(conn, tmp_path):
@@ -735,7 +735,7 @@ def test_morning_stale_kept_when_batch_not_succeeded(conn, tmp_path, variant):
         job_runs_dir=jr,
     )
     assert r.signal_date == D_SIG
-    assert [b.code for b in r.skipped_buys] == ["7203", "6758"]
+    assert [b.code for b in r.skipped_buys] == ["72030", "67580"]
     assert any("古い" in w for w in r.warnings)
     assert r.status == "BUY_SKIPPED"
     assert r.notes == []
@@ -779,7 +779,7 @@ def test_evening_stale_kept_when_batch_missing(conn, tmp_path):
         now=datetime(2026, 10, 14, 21, 10),
     )
     assert r.status == "BUY_SKIPPED"
-    assert [b.code for b in r.skipped_buys] == ["7203", "6758"]
+    assert [b.code for b in r.skipped_buys] == ["72030", "67580"]
 
 
 # --- #437: 株数 0 になった BUY シグナルの表示・1 銘柄上限は設定ファイルから ---
@@ -801,7 +801,7 @@ def _add_unsized_signal(conn) -> None:
 def test_unsized_buy_signals_listed(conn):
     _add_unsized_signal(conn)
     r = _collect(conn)
-    assert [b.code for b in r.buy_candidates] == ["7203", "6758"]
+    assert [b.code for b in r.buy_candidates] == ["72030", "67580"]
     assert [b.code for b in r.unsized_buys] == ["4502"]
     u = r.unsized_buys[0]
     assert u.size == 0 and u.ref_price == 4400 and u.rank == 3 and u.amount is None
@@ -827,12 +827,12 @@ def test_no_missing_queue_warning_when_all_buys_unsized(conn):
     conn.execute("DELETE FROM signal_queue WHERE date = DATE '2026-10-13'")
     conn.execute(
         "INSERT INTO portfolio_targets (date, code, target_weight, target_size) VALUES "
-        "(?, '7203', 0.5, 0), (?, '6758', 0.5, 0)",
+        "(?, '72030', 0.5, 0), (?, '67580', 0.5, 0)",
         [D_SIG, D_SIG],
     )
     r = _collect(conn)
     assert not any("portfolio_construction" in w for w in r.warnings)
-    assert [b.code for b in r.unsized_buys] == ["7203", "6758"]
+    assert [b.code for b in r.unsized_buys] == ["72030", "67580"]
 
 
 def test_max_position_pct_defaults_to_strategy_config(conn):

@@ -308,7 +308,7 @@ python scripts/run_manual_order_report.py --phase evening --date 2026-10-13
 
 ### 5.2 手動注文と約定入力（寄り付き〜）
 
-ユーザーが証券会社の画面で注文する。約定後は `manual_trades` に入力する（運用フォルダで実行。コードは 5 桁）。
+ユーザーが証券会社の画面で注文する。約定後は `manual_trades` に入力する（運用フォルダで実行。コードは 4 桁でも 5 桁でもよく、5 桁にそろえて登録される）。
 
 ```cmd
 .venv\Scripts\python.exe -m kabusys.manual_trades add --date 2026-10-15 --code 44770 --side buy --qty 100 --price 387 --fees 0 --apply
