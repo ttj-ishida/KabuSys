@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 import math
+import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -143,11 +145,30 @@ def _allocate_manual_trade_id(used_ids: set[str], trade_date: date, code: str, s
     return f"{base}_{n}"
 
 
-def _normalize_input(payload: ManualTradeInput) -> ManualTradeInput:
-    code = payload.code.strip()
-    side = payload.side.strip().lower()
+# 証券コード 4 桁（2・4 桁目は英字もあり。例: 130A）+ 任意の 5 桁目（普通株は 0、優先株などは 0 以外）
+_STOCK_CODE_PATTERN = re.compile(r"[0-9][0-9A-Z][0-9][0-9A-Z][0-9]?")
+
+
+def normalize_stock_code(raw: str) -> str:
+    """銘柄コードを DB（prices_daily など）と同じ 5 桁形式にそろえる。
+
+    4 桁は末尾に 0 を付ける（7203 → 72030、130A → 130A0）。5 桁はそのまま返す。
+    前後の空白・全角・小文字も吸収する。
+
+    Raises:
+        ValueError: 空、または銘柄コードの形式でないとき。
+    """
+    code = unicodedata.normalize("NFKC", raw).strip().upper()
     if not code:
         raise ValueError("code は必須です")
+    if not _STOCK_CODE_PATTERN.fullmatch(code):
+        raise ValueError(f"code は 4 桁または 5 桁の銘柄コードを指定してください: {raw!r}")
+    return code if len(code) == 5 else f"{code}0"
+
+
+def _normalize_input(payload: ManualTradeInput) -> ManualTradeInput:
+    code = normalize_stock_code(payload.code)
+    side = payload.side.strip().lower()
     if side not in ("buy", "sell"):
         raise ValueError(f"side は buy/sell を指定してください: {payload.side!r}")
     if payload.qty <= 0:

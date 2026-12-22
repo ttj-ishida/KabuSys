@@ -15,6 +15,7 @@ from kabusys.operations.manual_trades import (
     ensure_manual_trade_schema,
     evaluate_manual_positions,
     list_manual_trades,
+    normalize_stock_code,
 )
 
 
@@ -36,7 +37,7 @@ def test_add_manual_trade_normalizes_and_persists(conn):
         conn,
         ManualTradeInput(
             trade_date=date(2026, 9, 18),
-            code="7203",
+            code="72030",
             side="BUY",
             qty=100,
             price=2850.5,
@@ -48,11 +49,11 @@ def test_add_manual_trade_normalizes_and_persists(conn):
 
     rows = list_manual_trades(conn)
 
-    assert trade_id == "MANUAL_2026-09-18_7203_buy"
+    assert trade_id == "MANUAL_2026-09-18_72030_buy"
     assert len(rows) == 1
     assert rows[0].trade_id == trade_id
     assert rows[0].trade_date == date(2026, 9, 18)
-    assert rows[0].code == "7203"
+    assert rows[0].code == "72030"
     assert rows[0].side == "buy"
     assert rows[0].qty == 100
     assert rows[0].price == 2850.5
@@ -64,7 +65,7 @@ def test_add_manual_trade_normalizes_and_persists(conn):
 def test_add_manual_trade_rejects_duplicate_by_default(conn):
     payload = ManualTradeInput(
         trade_date=date(2026, 9, 18),
-        code="7203",
+        code="72030",
         side="buy",
         qty=100,
         price=2850,
@@ -76,7 +77,7 @@ def test_add_manual_trade_rejects_duplicate_by_default(conn):
 
 
 def _p(side="buy", qty=100, price=2850, fees=0.0, d=date(2026, 9, 18)):
-    return ManualTradeInput(trade_date=d, code="7203", side=side, qty=qty, price=price, fees=fees)
+    return ManualTradeInput(trade_date=d, code="72030", side=side, qty=qty, price=price, fees=fees)
 
 
 def test_add_manual_trade_has_no_force_argument(conn):
@@ -89,9 +90,9 @@ def test_add_manual_trade_split_fills_get_numbered_ids(conn):
     id2 = add_manual_trade(conn, _p(qty=200, price=1300))
     id3 = add_manual_trade(conn, _p(qty=300, price=1100))
 
-    assert id1 == "MANUAL_2026-09-18_7203_buy"
-    assert id2 == "MANUAL_2026-09-18_7203_buy_2"
-    assert id3 == "MANUAL_2026-09-18_7203_buy_3"
+    assert id1 == "MANUAL_2026-09-18_72030_buy"
+    assert id2 == "MANUAL_2026-09-18_72030_buy_2"
+    assert id3 == "MANUAL_2026-09-18_72030_buy_3"
     pos = calculate_manual_positions(conn, as_of=date(2026, 9, 18))[0]
     assert pos.qty == 600
     assert pos.avg_price == pytest.approx((100 * 1000 + 200 * 1300 + 300 * 1100) / 600)
@@ -103,7 +104,7 @@ def test_add_manual_trade_reuses_smallest_free_number(conn):
     add_manual_trade(conn, _p(qty=300))
     delete_manual_trade(conn, id2)
 
-    assert add_manual_trade(conn, _p(qty=400)) == "MANUAL_2026-09-18_7203_buy_2"
+    assert add_manual_trade(conn, _p(qty=400)) == "MANUAL_2026-09-18_72030_buy_2"
 
 
 def test_add_manual_trade_identical_content_raises_duplicate(conn):
@@ -117,7 +118,7 @@ def test_add_manual_trade_allow_duplicate_registers_second(conn):
     add_manual_trade(conn, _p())
     trade_id = add_manual_trade(conn, _p(), allow_duplicate=True)
 
-    assert trade_id == "MANUAL_2026-09-18_7203_buy_2"
+    assert trade_id == "MANUAL_2026-09-18_72030_buy_2"
     assert len(list_manual_trades(conn)) == 2
 
 
@@ -161,14 +162,14 @@ def test_backfilled_sell_that_clamps_later_sell_is_rejected(conn):
     add_manual_trade(conn, _p(qty=100, d=date(2026, 9, 1)))
     add_manual_trade(conn, _p(side="sell", qty=100, d=date(2026, 9, 20)))
 
-    with pytest.raises(OversellError, match="MANUAL_2026-09-20_7203_sell"):
+    with pytest.raises(OversellError, match="MANUAL_2026-09-20_72030_sell"):
         add_manual_trade(conn, _p(side="sell", qty=100, d=date(2026, 9, 18)))
     assert len(list_manual_trades(conn)) == 2
 
     trade_id = add_manual_trade(
         conn, _p(side="sell", qty=100, d=date(2026, 9, 18)), allow_oversell=True
     )
-    assert trade_id == "MANUAL_2026-09-18_7203_sell"
+    assert trade_id == "MANUAL_2026-09-18_72030_sell"
 
 
 def test_earlier_allowed_oversell_does_not_block_later_sells(conn):
@@ -177,7 +178,7 @@ def test_earlier_allowed_oversell_does_not_block_later_sells(conn):
 
     trade_id = add_manual_trade(conn, _p(side="sell", qty=100, d=date(2026, 9, 15)))
 
-    assert trade_id == "MANUAL_2026-09-15_7203_sell"
+    assert trade_id == "MANUAL_2026-09-15_72030_sell"
 
 
 def test_oversell_message_mentions_gui_label_and_buy_first(conn):
@@ -213,7 +214,7 @@ def test_allow_oversell_registers_and_warns_on_positions(conn, caplog):
 
     assert positions == []
     assert any(
-        "MANUAL_2026-09-18_7203_sell" in r.getMessage()
+        "MANUAL_2026-09-18_72030_sell" in r.getMessage()
         for r in caplog.records
         if r.levelname == "WARNING"
     )
@@ -236,7 +237,7 @@ def test_add_manual_trade_validates_values(conn):
             conn,
             ManualTradeInput(
                 trade_date=date(2026, 9, 18),
-                code="7203",
+                code="72030",
                 side="hold",
                 qty=100,
                 price=2850,
@@ -247,7 +248,7 @@ def test_add_manual_trade_validates_values(conn):
             conn,
             ManualTradeInput(
                 trade_date=date(2026, 9, 18),
-                code="7203",
+                code="72030",
                 side="buy",
                 qty=0,
                 price=2850,
@@ -258,7 +259,7 @@ def test_add_manual_trade_validates_values(conn):
             conn,
             ManualTradeInput(
                 trade_date=date(2026, 9, 18),
-                code="7203",
+                code="72030",
                 side="buy",
                 qty=100,
                 price=-1,
@@ -271,7 +272,7 @@ def test_delete_manual_trade_returns_count(conn):
         conn,
         ManualTradeInput(
             trade_date=date(2026, 9, 18),
-            code="7203",
+            code="72030",
             side="buy",
             qty=100,
             price=2850,
@@ -288,7 +289,7 @@ def test_calculate_manual_positions_aggregates_buys_and_partial_sells(conn):
         conn,
         ManualTradeInput(
             trade_date=date(2026, 9, 18),
-            code="7203",
+            code="72030",
             side="buy",
             qty=100,
             price=1000,
@@ -299,7 +300,7 @@ def test_calculate_manual_positions_aggregates_buys_and_partial_sells(conn):
         conn,
         ManualTradeInput(
             trade_date=date(2026, 9, 19),
-            code="7203",
+            code="72030",
             side="buy",
             qty=100,
             price=1200,
@@ -310,7 +311,7 @@ def test_calculate_manual_positions_aggregates_buys_and_partial_sells(conn):
         conn,
         ManualTradeInput(
             trade_date=date(2026, 9, 20),
-            code="7203",
+            code="72030",
             side="sell",
             qty=50,
             price=1300,
@@ -321,7 +322,7 @@ def test_calculate_manual_positions_aggregates_buys_and_partial_sells(conn):
     positions = calculate_manual_positions(conn, as_of=date(2026, 9, 20))
 
     assert len(positions) == 1
-    assert positions[0].code == "7203"
+    assert positions[0].code == "72030"
     assert positions[0].qty == 150
     assert positions[0].avg_price == pytest.approx(1101.0)
     assert positions[0].realized_pnl == pytest.approx(9900.0)
@@ -333,7 +334,7 @@ def test_calculate_manual_positions_excludes_closed_positions(conn):
         conn,
         ManualTradeInput(
             trade_date=date(2026, 9, 18),
-            code="7203",
+            code="72030",
             side="buy",
             qty=100,
             price=1000,
@@ -343,7 +344,7 @@ def test_calculate_manual_positions_excludes_closed_positions(conn):
         conn,
         ManualTradeInput(
             trade_date=date(2026, 9, 19),
-            code="7203",
+            code="72030",
             side="sell",
             qty=100,
             price=1010,
@@ -363,7 +364,7 @@ def test_calculate_manual_positions_supports_read_only_connection(tmp_path):
             conn,
             ManualTradeInput(
                 trade_date=date(2026, 9, 18),
-                code="7203",
+                code="72030",
                 side="buy",
                 qty=100,
                 price=2850,
@@ -379,7 +380,7 @@ def test_calculate_manual_positions_supports_read_only_connection(tmp_path):
         ro_conn.close()
 
     assert len(positions) == 1
-    assert positions[0].code == "7203"
+    assert positions[0].code == "72030"
 
 
 def test_evaluate_manual_positions_uses_latest_close_on_or_before_date(conn):
@@ -387,7 +388,7 @@ def test_evaluate_manual_positions_uses_latest_close_on_or_before_date(conn):
         conn,
         ManualTradeInput(
             trade_date=date(2026, 9, 18),
-            code="7203",
+            code="72030",
             side="buy",
             qty=100,
             price=1000,
@@ -405,8 +406,8 @@ def test_evaluate_manual_positions_uses_latest_close_on_or_before_date(conn):
     conn.execute(
         """
         INSERT INTO prices_daily VALUES
-          (DATE '2026-09-18', '7203', 1000, 1100, 900, 1050, 1000, 1000000),
-          (DATE '2026-09-21', '7203', 1100, 1200, 1000, 1150, 1000, 1100000)
+          (DATE '2026-09-18', '72030', 1000, 1100, 900, 1050, 1000, 1000000),
+          (DATE '2026-09-21', '72030', 1100, 1200, 1000, 1150, 1000, 1100000)
         """
     )
 
@@ -429,7 +430,7 @@ def test_evaluate_manual_positions_keeps_position_when_price_is_missing(conn):
         conn,
         ManualTradeInput(
             trade_date=date(2026, 9, 18),
-            code="7203",
+            code="72030",
             side="buy",
             qty=100,
             price=1000,
@@ -458,7 +459,7 @@ def test_cli_add_and_list_records_trade(tmp_path, monkeypatch, capsys):
                 "--date",
                 "2026-09-18",
                 "--code",
-                "7203",
+                "72030",
                 "--side",
                 "BUY",
                 "--qty",
@@ -477,8 +478,8 @@ def test_cli_add_and_list_records_trade(tmp_path, monkeypatch, capsys):
 
     assert cli.main(["list", "--date", "2026-09-18"]) == 0
     out = capsys.readouterr().out
-    assert "MANUAL_2026-09-18_7203_buy" in out
-    assert "7203" in out
+    assert "MANUAL_2026-09-18_72030_buy" in out
+    assert "72030" in out
     assert "buy" in out
     assert "2850" in out
 
@@ -496,7 +497,7 @@ def test_cli_add_requires_apply_for_persistence(tmp_path, monkeypatch):
                 "--date",
                 "2026-09-18",
                 "--code",
-                "7203",
+                "72030",
                 "--side",
                 "BUY",
                 "--qty",
@@ -527,7 +528,7 @@ def test_cli_positions_prints_open_manual_positions(tmp_path, monkeypatch, capsy
             "--date",
             "2026-09-18",
             "--code",
-            "7203",
+            "72030",
             "--side",
             "BUY",
             "--qty",
@@ -540,7 +541,7 @@ def test_cli_positions_prints_open_manual_positions(tmp_path, monkeypatch, capsy
 
     assert cli.main(["positions", "--date", "2026-09-18"]) == 0
     out = capsys.readouterr().out
-    assert "7203" in out
+    assert "72030" in out
     assert "100" in out
     assert "2850" in out
 
@@ -553,7 +554,7 @@ def test_init_schema_creates_manual_trades_table(tmp_path):
         conn.execute(
             """
             INSERT INTO manual_trades (trade_id, trade_date, code, side, qty, price)
-            VALUES ('MANUAL_2026-09-18_7203_buy', DATE '2026-09-18', '7203', 'buy', 100, 2850)
+            VALUES ('MANUAL_2026-09-18_72030_buy', DATE '2026-09-18', '72030', 'buy', 100, 2850)
             """
         )
         count = conn.execute("SELECT COUNT(*) FROM manual_trades").fetchone()[0]
@@ -563,13 +564,13 @@ def test_init_schema_creates_manual_trades_table(tmp_path):
     assert count == 1
 
 
-def _buy(conn, d, code="7203", qty=100, price=1000.0):
+def _buy(conn, d, code="72030", qty=100, price=1000.0):
     add_manual_trade(
         conn, ManualTradeInput(trade_date=d, code=code, side="buy", qty=qty, price=price)
     )
 
 
-def _sell(conn, d, code="7203", qty=100, price=1000.0):
+def _sell(conn, d, code="72030", qty=100, price=1000.0):
     add_manual_trade(
         conn, ManualTradeInput(trade_date=d, code=code, side="sell", qty=qty, price=price)
     )
@@ -618,7 +619,7 @@ def test_load_manual_held_positions_returns_held_positions(conn):
 
     assert result == [
         HeldPosition(
-            code="7203",
+            code="72030",
             qty=200,
             avg_price=1100.0,
             first_entry_date=date(2026, 9, 1),
@@ -631,11 +632,11 @@ def test_load_manual_held_positions_returns_held_positions(conn):
 def test_manual_position_qty_map(conn):
     from kabusys.operations.manual_trades import manual_position_qty_map
 
-    _buy(conn, date(2026, 9, 1), code="7203", qty=200)
-    _buy(conn, date(2026, 9, 1), code="6758", qty=100)
-    _sell(conn, date(2026, 9, 2), code="6758", qty=100)
+    _buy(conn, date(2026, 9, 1), code="72030", qty=200)
+    _buy(conn, date(2026, 9, 1), code="67580", qty=100)
+    _sell(conn, date(2026, 9, 2), code="67580", qty=100)
 
-    assert manual_position_qty_map(conn, as_of=date(2026, 9, 10)) == {"7203": 200}
+    assert manual_position_qty_map(conn, as_of=date(2026, 9, 10)) == {"72030": 200}
 
 
 def _prices_table(conn):
@@ -652,16 +653,16 @@ def test_calc_manual_portfolio_value(conn):
     add_manual_trade(
         conn,
         ManualTradeInput(
-            trade_date=date(2026, 9, 1), code="7203", side="buy", qty=200, price=1000.0, fees=100.0
+            trade_date=date(2026, 9, 1), code="72030", side="buy", qty=200, price=1000.0, fees=100.0
         ),
     )
     add_manual_trade(
         conn,
         ManualTradeInput(
-            trade_date=date(2026, 9, 2), code="7203", side="sell", qty=100, price=1100.0, fees=50.0
+            trade_date=date(2026, 9, 2), code="72030", side="sell", qty=100, price=1100.0, fees=50.0
         ),
     )
-    conn.execute("INSERT INTO prices_daily VALUES ('2026-09-02', '7203', 0, 0, 0, 1200, 0)")
+    conn.execute("INSERT INTO prices_daily VALUES ('2026-09-02', '72030', 0, 0, 0, 1200, 0)")
 
     pv, cash = calc_manual_portfolio_value(conn, 1_000_000.0, as_of=date(2026, 9, 2))
 
@@ -678,7 +679,7 @@ def test_calc_manual_portfolio_value_missing_price_counts_zero(conn):
     add_manual_trade(
         conn,
         ManualTradeInput(
-            trade_date=date(2026, 9, 1), code="7203", side="buy", qty=100, price=1000.0
+            trade_date=date(2026, 9, 1), code="72030", side="buy", qty=100, price=1000.0
         ),
     )
 
@@ -701,14 +702,14 @@ def test_merge_current_positions_adds_manual_qty_for_candidates():
     from kabusys.operations.manual_trades import merge_current_positions
 
     result = merge_current_positions(
-        {"7203": 100}, {"7203": 200, "6758": 100, "9984": 100}, ["7203", "6758"]
+        {"72030": 100}, {"72030": 200, "67580": 100, "99840": 100}, ["72030", "67580"]
     )
-    assert result == {"7203": 300, "6758": 100}
+    assert result == {"72030": 300, "67580": 100}
 
 
 def _cli_add(cli, *extra, side="BUY", qty="100", price="2850"):
     return cli.main(
-        ["add", "--date", "2026-09-18", "--code", "7203", "--side", side, "--qty", qty]
+        ["add", "--date", "2026-09-18", "--code", "72030", "--side", side, "--qty", qty]
         + ["--price", price, "--apply", *extra]
     )
 
@@ -723,9 +724,9 @@ def test_cli_allow_duplicate_and_deprecated_force(tmp_path, monkeypatch, capsys)
     assert _cli_add(cli, "--force") == 0  # 非推奨だが allow-duplicate と同義
     assert cli.main(["list"]) == 0
     out = capsys.readouterr().out
-    assert "MANUAL_2026-09-18_7203_buy_2" in out
-    assert "MANUAL_2026-09-18_7203_buy_3" in out
-    assert "MANUAL_2026-09-18_7203_buy |" in out  # 1 件目は消えない
+    assert "MANUAL_2026-09-18_72030_buy_2" in out
+    assert "MANUAL_2026-09-18_72030_buy_3" in out
+    assert "MANUAL_2026-09-18_72030_buy |" in out  # 1 件目は消えない
 
 
 def test_cli_allow_oversell(tmp_path, monkeypatch, capsys):
@@ -894,3 +895,99 @@ def test_manual_full_sell_after_unsnapped_split_is_not_oversell(conn):
     _sell(conn, date(2026, 9, 30), code="83880", qty=110, price=950.0)
 
     assert calculate_manual_positions(conn, as_of=date(2026, 9, 30)) == []
+
+
+# ---------------------------------------------------------------------------
+# 銘柄コードの 5 桁化
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("1944", "19440"),
+        ("19440", "19440"),
+        (" 1944 ", "19440"),
+        ("１９４４", "19440"),  # 全角
+        ("130A", "130A0"),
+        ("130a", "130A0"),
+        ("130A0", "130A0"),
+        ("25935", "25935"),  # 優先株など、5 桁目が 0 以外のコードは変えない
+    ],
+)
+def test_normalize_stock_code(raw, expected):
+    assert normalize_stock_code(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["", "  ", "194", "194400", "7203.T", "ABCD", "1944A", "トヨタ"])
+def test_normalize_stock_code_rejects_invalid(raw):
+    with pytest.raises(ValueError, match="code"):
+        normalize_stock_code(raw)
+
+
+def test_four_and_five_digit_codes_are_same_stock(conn):
+    _prices_table(conn)
+    conn.execute(
+        "INSERT INTO prices_daily (date, code, close) VALUES (DATE '2026-09-02', '19440', 1200)"
+    )
+    _buy(conn, date(2026, 9, 1), code="1944", qty=100, price=1000.0)
+    with pytest.raises(DuplicateManualTradeError):
+        _buy(conn, date(2026, 9, 1), code="19440", qty=100, price=1000.0)
+    _buy(conn, date(2026, 9, 1), code="19440", qty=200, price=1000.0)
+    _sell(conn, date(2026, 9, 2), code="1944", qty=100, price=1100.0)
+
+    [val] = evaluate_manual_positions(conn, as_of=date(2026, 9, 2))
+
+    assert {t.code for t in list_manual_trades(conn)} == {"19440"}
+    assert val.code == "19440"
+    assert val.qty == 200
+    assert val.market_value == pytest.approx(240_000.0)
+
+
+@pytest.mark.parametrize("code", ["1944", "19440"])
+def test_cli_add_registers_five_digit_code(tmp_path, monkeypatch, capsys, code):
+    from kabusys import manual_trades as cli
+
+    monkeypatch.setattr(cli, "settings", _Settings(tmp_path / "m.duckdb"))
+    argv = ["add", "--date", "2026-09-18", "--code", code, "--side", "BUY"]
+    argv += ["--qty", "100", "--price", "2850"]
+
+    assert cli.main(argv) == 0
+    assert "code  : 19440" in capsys.readouterr().out  # 保存前の確認表示も 5 桁
+    assert cli.main([*argv, "--apply"]) == 0
+    assert "MANUAL_2026-09-18_19440_buy" in capsys.readouterr().out
+
+
+def test_cli_add_rejects_invalid_code(capsys):
+    from kabusys import manual_trades as cli
+
+    with pytest.raises(SystemExit):
+        cli.main(
+            ["add", "--date", "2026-09-18", "--code", "194", "--side", "BUY"]
+            + ["--qty", "100", "--price", "2850"]
+        )
+    assert "4 桁または 5 桁" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("code", ["1944", "19440"])
+def test_cli_wizard_registers_five_digit_code(tmp_path, monkeypatch, capsys, code):
+    from kabusys import manual_trades as cli
+
+    monkeypatch.setattr(cli, "settings", _Settings(tmp_path / "m.duckdb"))
+    answers = iter(["2026-09-18", code, "BUY", "100", "2850", "", "", "", "y"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
+
+    assert cli.main(["wizard"]) == 0
+    out = capsys.readouterr().out
+    assert "code  : 19440" in out
+    assert "MANUAL_2026-09-18_19440_buy" in out
+
+
+def test_cli_wizard_rejects_invalid_code(monkeypatch, capsys):
+    from kabusys import manual_trades as cli
+
+    answers = iter(["2026-09-18", "194"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
+
+    assert cli.main(["wizard"]) == 1
+    assert "4 桁または 5 桁" in capsys.readouterr().out

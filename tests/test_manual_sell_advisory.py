@@ -135,10 +135,10 @@ def test_generate_signals_ignores_manual_trades_by_default(conn):
     add_manual_trade(
         conn,
         ManualTradeInput(
-            trade_date=TARGET - timedelta(days=3), code="M8", side="buy", qty=100, price=1000.0
+            trade_date=TARGET - timedelta(days=3), code="72030", side="buy", qty=100, price=1000.0
         ),
     )
-    _price(conn, TARGET, "M8", 800.0)
+    _price(conn, TARGET, "72030", 800.0)
 
     generate_signals(conn, TARGET)
 
@@ -173,17 +173,17 @@ def test_run_manual_signal_step_records_candidates_when_enabled(conn):
     add_manual_trade(
         conn,
         ManualTradeInput(
-            trade_date=TARGET - timedelta(days=3), code="S1", side="buy", qty=100, price=1000.0
+            trade_date=TARGET - timedelta(days=3), code="67580", side="buy", qty=100, price=1000.0
         ),
     )
-    _price(conn, TARGET, "S1", 900.0)
+    _price(conn, TARGET, "67580", 900.0)
 
     n, recorded = run_manual_signal_step(conn, TARGET, enabled=True, generate=generate_signals)
 
     assert n >= 1
     assert recorded == 1
     [action] = list_manual_actions(conn, target_date=TARGET)
-    assert (action.code, action.reason, action.qty) == ("S1", "stop_loss", 100)
+    assert (action.code, action.reason, action.qty) == ("67580", "stop_loss", 100)
 
 
 def test_run_manual_signal_step_disabled_ignores_manual_trades(conn):
@@ -192,10 +192,10 @@ def test_run_manual_signal_step_disabled_ignores_manual_trades(conn):
     add_manual_trade(
         conn,
         ManualTradeInput(
-            trade_date=TARGET - timedelta(days=3), code="S2", side="buy", qty=100, price=1000.0
+            trade_date=TARGET - timedelta(days=3), code="99840", side="buy", qty=100, price=1000.0
         ),
     )
-    _price(conn, TARGET, "S2", 900.0)
+    _price(conn, TARGET, "99840", 900.0)
 
     _, recorded = run_manual_signal_step(conn, TARGET, enabled=False, generate=generate_signals)
 
