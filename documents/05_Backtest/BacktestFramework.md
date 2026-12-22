@@ -207,6 +207,7 @@ Bear レジーム判定は `RegimeProvider` プロトコルを経由する（Iss
 
 - `market_breadth` は未対応ではなく、現在はバックテスト用 DB で再計算される
 - そのため `breadth_stop` フィルタはバックテストでも有効
+- 監理・整理銘柄の除外（`supervised_stocks`）は、過去の指定履歴がないためバックテストには適用されない
 - `manual_codes` 指定時でも `market_regime` / `market_breadth` は市場全体ベースで判定する
 
 ---

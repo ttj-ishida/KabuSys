@@ -83,8 +83,17 @@ def _seed(conn: duckdb.DuckDBPyConnection, sig_date: date = D_SIG) -> None:
 def conn():
     c = init_schema(":memory:")
     _seed(c)
+    _seed_supervised(c)
     yield c
     c.close()
+
+
+def _seed_supervised(conn, snapshot_date: date = D_SIG, code: str = "99990") -> None:
+    conn.execute(
+        "INSERT INTO supervised_stocks (snapshot_date, code, name, status, designated_date)"
+        " VALUES (?, ?, 'テスト', '整理銘柄', ?)",
+        [snapshot_date, code, snapshot_date],
+    )
 
 
 def _monitoring_db(tmp_path: Path, since: str | None = None) -> Path:
@@ -123,6 +132,25 @@ def _collect(c, phase="evening", report_date=D_SIG, **kw):
     params.setdefault("job_runs_dir", _NO_JOB_RUNS)
     params.update(kw)
     return collect_manual_order_report(c, **params)
+
+
+# --- 監理・整理銘柄 ---
+
+
+def test_supervised_list_up_to_date_has_no_warning(conn):
+    assert not [w for w in _collect(conn).warnings if "監理" in w]
+
+
+def test_supervised_list_missing_or_stale_is_warned(conn):
+    conn.execute("UPDATE supervised_stocks SET snapshot_date = DATE '2026-10-09'")
+    assert any("2026-10-09 時点" in w for w in _collect(conn).warnings)
+    conn.execute("DROP TABLE supervised_stocks")
+    assert any("一覧が未取得" in w for w in _collect(conn).warnings)
+
+
+def test_supervised_buy_candidate_is_warned(conn):
+    _seed_supervised(conn, code="7203")
+    assert any("含まれています: 7203" in w for w in _collect(conn).warnings)
 
 
 # --- evening ---

@@ -32,7 +32,7 @@ excl = 実行前に Execution を停止し、DuckDB を排他利用するジョ�
 | 18:00 | `performance_record` | `run_performance_record.py [--date]`（日次の総資産・現金を `portfolio_performance` に記録） | YES | 実行（`live` は対象外） |
 | 18:30 | `feature_gen` | `run_feature_gen.py` | YES | 実行 |
 | 19:00 | `ai_analysis`（`ENABLE_AI_SENTIMENT=true`） | `run_ai_analysis.py` | YES | 実行（ただし現在スコアが出ていない：Issue #419） |
-| 20:00 | `strategy_signal` | `run_strategy_signal.py [--date]` | YES | 実行（手動保有の SELL 候補を `manual_action_queue` に記録） |
+| 20:00 | `strategy_signal` | `run_strategy_signal.py [--date]` | YES | 実行（JPX の監理・整理銘柄一覧を取得して BUY から除外。手動保有の SELL 候補を `manual_action_queue` に記録） |
 | 21:00 | `portfolio_construction` | `run_portfolio_construction.py [--date]` | YES | 実行（夜 LINE：翌日 BUY/SELL、`[手動保有]`・`[買い増し]` 表示） |
 | 21:10 | `manual_order_report_evening` | `run_manual_order_report.py --phase evening` | YES | 実行（LINE なし） |
 | 21:15 | `night_batch_report` | `run_night_batch_report.py` | YES | 実行 |
