@@ -1283,6 +1283,7 @@ def generate_signals(
     sqlite_conn: sqlite3.Connection | None = None,
     manual_positions: list[HeldPosition] | None = None,
     sell_signals_out: list[dict[str, Any]] | None = None,
+    buy_excluded_codes: frozenset[str] = frozenset(),
 ) -> int:
     """features テーブルを読み込み、売買シグナルを生成して signals テーブルへ書き込む。
 
@@ -1348,6 +1349,9 @@ def generate_signals(
                            バックテストでは指定しないこと。
         sell_signals_out:  指定時、signals 書き込み成功後に SELL シグナル
                            （code/score/reason/qty/source）を extend する。
+        buy_excluded_codes: BUY を出さない銘柄コード（監理銘柄・整理銘柄）。SELL 判定には
+                           影響しない。バックテストで使う場合は、target_date 時点の
+                           指定状況を渡すこと（後日の指定を混ぜない）。
 
     Returns:
         signals テーブルへ書き込んだシグナル数（BUY + SELL の合計）。
@@ -1664,8 +1668,13 @@ def generate_signals(
         reentry_suppressed = 0
         earnings_suppressed = 0
         entry_3d_suppressed = 0
+        supervised_suppressed: list[str] = []
         for rank, r in enumerate(scored, 1):
             if r["score"] < threshold:
+                continue
+            # 監理銘柄・整理銘柄の除外
+            if r["code"] in buy_excluded_codes:
+                supervised_suppressed.append(r["code"])
                 continue
             # RSI 過熱フィルタ（rsi_14 が None の場合は安全側で許可）
             rsi = r.get("rsi_14")
@@ -1854,6 +1863,13 @@ def generate_signals(
                     "rank": rank,
                     "size_multiplier": per_signal_multiplier,
                 }
+            )
+        if supervised_suppressed:
+            logger.info(
+                "generate_signals: supervised filter — 監理・整理銘柄 %d 件を除外 (%s) date=%s",
+                len(supervised_suppressed),
+                ", ".join(supervised_suppressed),
+                target_date,
             )
         if rsi_suppressed:
             logger.info(

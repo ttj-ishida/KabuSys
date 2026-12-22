@@ -188,6 +188,20 @@ CREATE TABLE IF NOT EXISTS stocks (
 )
 """
 
+# 東証の監理銘柄・整理銘柄の一覧（取得日ごとのスナップショット）。BUY 候補の除外に使う。
+# 既存 DB では save_supervised_stocks が作成する。
+SUPERVISED_STOCKS_DDL = """
+CREATE TABLE IF NOT EXISTS supervised_stocks (
+    snapshot_date   DATE      NOT NULL,
+    code            VARCHAR   NOT NULL,
+    name            VARCHAR,
+    status          VARCHAR   NOT NULL,
+    designated_date DATE      NOT NULL,
+    fetched_at      TIMESTAMP NOT NULL DEFAULT current_timestamp,
+    PRIMARY KEY (snapshot_date, code)
+)
+"""
+
 # ---- Feature Layer ---------------------------------------------------------
 
 _FEATURES = """
@@ -564,6 +578,7 @@ _ALL_DDL: list[str] = [
     _DISCLOSURE_EVENTS,
     # Master
     _STOCKS,
+    SUPERVISED_STOCKS_DDL,
     # Feature
     _FEATURES,
     _AI_SCORES,

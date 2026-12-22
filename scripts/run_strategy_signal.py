@@ -17,6 +17,7 @@ import duckdb
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from kabusys.config import Settings
+from kabusys.data.supervised_stocks import refresh_supervised_codes
 from kabusys.execution.order_repository import init_position_entries_db
 from kabusys.monitoring.monitoring_db import MonitoringDB, init_monitoring_db
 from kabusys.operations.job_run_recorder import write_job_result
@@ -225,6 +226,7 @@ def main(argv: list[str] | None = None) -> None:
     conn = None
     _failed = False
     _errors: list[str] = []
+    _warnings: list[str] = []
     _updated_rows: dict[str, int] = {}
 
     sqlite_conn = None
@@ -302,6 +304,14 @@ def main(argv: list[str] | None = None) -> None:
 
         if entry_blocked:
             logger.info("DD Stop により BUY をスキップします（SELL は継続）date=%s", target_date)
+
+        # 監理・整理銘柄を BUY 候補から外す。前営業日を指定した翌朝の再実行でも、
+        # これから発注する候補なので実行時点の最新の一覧を使う。
+        supervised_codes, supervised_warning = refresh_supervised_codes(conn, date.today())
+        if supervised_warning:
+            logger.warning(supervised_warning)
+            _warnings.append(supervised_warning)
+
         n, manual_recorded = run_manual_signal_step(
             conn,
             target_date,
@@ -320,6 +330,7 @@ def main(argv: list[str] | None = None) -> None:
             entry_3d_max_abs_return=0.08,
             quality_score_min=-0.30,
             score_drop_atr_gate=1.0,
+            buy_excluded_codes=supervised_codes,
         )
         _updated_rows["signals"] = n
         if settings.manual_trading_enabled:
@@ -347,7 +358,7 @@ def main(argv: list[str] | None = None) -> None:
                 finished_at=finished_at,
                 duration_sec=(finished_at - started_at).total_seconds(),
                 updated_rows=_updated_rows,
-                warnings=[],
+                warnings=_warnings,
                 errors=_errors,
             )
         )

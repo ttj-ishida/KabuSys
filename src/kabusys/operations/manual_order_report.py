@@ -24,6 +24,7 @@ from pathlib import Path
 import duckdb
 
 from kabusys.data.calendar_management import is_trading_day, prev_trading_day
+from kabusys.data.supervised_stocks import load_supervised_codes
 from kabusys.operations.batch_status import signal_batch_succeeded
 from kabusys.operations.manual_order_report_checks import (
     HOLDINGS_CHANGED_REASON,
@@ -396,6 +397,23 @@ def _warn_stale_signal(
     reasons.append(f"シグナル日 {report.signal_date} が前営業日 {expected} より古い")
 
 
+def _warn_supervised_stocks(rd: SafeReader, report: ManualOrderReport) -> None:
+    """BUY 候補の監理・整理銘柄の除外が、シグナル日以降の一覧で行われたかを確かめる。"""
+    if not report.buy_candidates or report.signal_date is None:
+        return
+    snapshot_date, codes = load_supervised_codes(rd.conn, report.report_date)
+    listed = [b.code for b in report.buy_candidates if b.code in codes]
+    if listed:
+        rd.warn(f"監理・整理銘柄が BUY 候補に含まれています: {', '.join(listed)}")
+    if snapshot_date is None:
+        rd.warn("監理・整理銘柄一覧が未取得のため、BUY 候補から除外できていません")
+    elif snapshot_date < report.signal_date:
+        rd.warn(
+            f"監理・整理銘柄一覧が {snapshot_date} 時点のものです。"
+            "その後の指定は BUY 候補から除外できていません"
+        )
+
+
 def _warn_missing_queue(rd: SafeReader, signal_date: date, has_buys: bool) -> None:
     """signals に BUY があるのに signal_queue に pending BUY がない場合に警告する。
 
@@ -503,6 +521,7 @@ def collect_manual_order_report(
         report.unsized_buys = _collect_unsized_buys(rd, sig, names, held, gaps)
         report.sell_candidates = _collect_sells(rd, sig, names, _auto_positions(rd, report_date))
         _warn_missing_queue(rd, sig, bool(buys))
+        _warn_supervised_stocks(rd, report)
         missing_price = [b.code for b in buys if b.ref_price is None]
         if missing_price:
             rd.warn(f"参考価格を取得できない BUY 候補があります: {', '.join(missing_price)}")

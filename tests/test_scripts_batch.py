@@ -97,6 +97,10 @@ def test_run_strategy_signal_calls_generate_signals():
         patch("run_strategy_signal.init_monitoring_db"),
         patch("run_strategy_signal.MonitoringDB") as mock_mdb,
         patch("run_strategy_signal.generate_signals", return_value=10) as mock_fn,
+        patch(
+            "run_strategy_signal.refresh_supervised_codes",
+            return_value=(frozenset({"67270"}), None),
+        ),
     ):
         mock_settings.return_value.duckdb_path = Path("/fake.duckdb")
         mock_settings.return_value.sqlite_path = Path("/fake.db")
@@ -104,6 +108,7 @@ def test_run_strategy_signal_calls_generate_signals():
         run_strategy_signal.main()
 
     mock_fn.assert_called_once()
+    assert mock_fn.call_args.kwargs["buy_excluded_codes"] == frozenset({"67270"})
 
 
 # ---------- run_portfolio_construction ----------
@@ -709,6 +714,7 @@ def test_run_strategy_signal_date_arg_is_used():
         patch("run_strategy_signal.MonitoringDB") as mock_mdb,
         patch("run_strategy_signal.run_manual_signal_step", return_value=(0, 0)) as mock_step,
         patch("run_strategy_signal._print_signal_report"),
+        patch("run_strategy_signal.refresh_supervised_codes", return_value=(frozenset(), None)),
     ):
         mock_settings.return_value.manual_trading_enabled = False
         mock_mdb.return_value.get_dashboard.return_value = None

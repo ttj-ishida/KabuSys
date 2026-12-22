@@ -146,6 +146,23 @@ d より後の全行の積。NULL・0 以下は 1 とみなす。1/n または n
 取得元（Bulk API）: `/equities/master`
   Code → code, CoName → name, MktNm → market, S33Nm → sector
 
+## supervised_stocks
+
+東証の監理銘柄・整理銘柄の一覧。`strategy_signal` の実行時に取得し、BUY 候補の除外に使う。
+取得日ごとに保存し、過去日の判定に後日の一覧を混ぜない。
+
+  column           type       description
+  ---------------- ---------- -------------
+  snapshot_date    date       一覧の取得日（PRIMARY KEY の一部）
+  code             string     銘柄コード（PRIMARY KEY の一部、5 桁）
+  name             string     銘柄名
+  status           string     監理銘柄（確認中） / 監理銘柄（審査中） / 整理銘柄
+  designated_date  date       指定年月日
+  fetched_at       timestamp  保存日時
+
+取得元: JPX「監理・整理銘柄一覧」
+  https://www.jpx.co.jp/listing/market-alerts/supervision/index.html
+
 ------------------------------------------------------------------------
 
 # 4b. カレンダーデータ
