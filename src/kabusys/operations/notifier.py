@@ -10,6 +10,8 @@ import logging
 
 import requests
 
+from kabusys.operations.line_flex import build_flex_message
+
 logger = logging.getLogger(__name__)
 
 _LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push"
@@ -46,6 +48,8 @@ class LineNotifier:
     def send(self, message: str) -> bool:
         """LINE push message を送信する。
 
+        銘柄行を含む通知は、銘柄コードから Yahoo!ファイナンスを開ける Flex Message で送る。
+
         Returns:
             True: 送信成功
             False: スキップ（無効/未設定/エラー）
@@ -61,26 +65,37 @@ class LineNotifier:
             cutoff = _MAX_MESSAGE_LEN - len(_TRUNCATION_SUFFIX)
             message = message[:cutoff] + _TRUNCATION_SUFFIX
 
-        try:
-            resp = requests.post(
-                _LINE_PUSH_URL,
-                headers={"Authorization": f"Bearer {self._token}"},
-                json={
-                    "to": self._user_id,
-                    "messages": [{"type": "text", "text": message}],
-                },
-                timeout=10,
-            )
-        except requests.exceptions.RequestException as exc:
-            logger.error("LineNotifier: LINE API request failed: %s", exc)
-            return False
+        text_message = {"type": "text", "text": message}
+        flex_message = build_flex_message(message)
 
-        if resp.status_code < 200 or resp.status_code >= 300:
-            logger.error("LineNotifier: LINE API returned non-2xx status %d", resp.status_code)
+        status = self._push(flex_message or text_message)
+        if flex_message is not None and status == 400:
+            # Flex の形式を LINE が拒否しても通知自体は届くよう、テキストで送り直す
+            logger.warning("LineNotifier: Flex Message rejected — falling back to text")
+            status = self._push(text_message)
+
+        if status is None:
+            return False
+        if status < 200 or status >= 300:
+            logger.error("LineNotifier: LINE API returned non-2xx status %d", status)
             return False
 
         logger.info("LineNotifier: message sent (%d chars)", len(message))
         return True
+
+    def _push(self, line_message: dict) -> int | None:
+        """メッセージ 1 件を送信し、HTTP ステータスを返す。通信エラー時は None。"""
+        try:
+            resp = requests.post(
+                _LINE_PUSH_URL,
+                headers={"Authorization": f"Bearer {self._token}"},
+                json={"to": self._user_id, "messages": [line_message]},
+                timeout=10,
+            )
+        except requests.exceptions.RequestException as exc:
+            logger.error("LineNotifier: LINE API request failed: %s", exc)
+            return None
+        return resp.status_code
 
 
 from kabusys.config import Settings  # noqa: E402 — モジュール末尾配置（E402 抑制）

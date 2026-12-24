@@ -670,6 +670,7 @@ touch data/stop_requested.flag
     - position_reconciliation_report.py
     - intraday_collector.py
     - notifier.py                  — LINE 通知基盤
+    - line_flex.py                 — 銘柄コードを Yahoo!ファイナンスへのリンクにする LINE Flex Message 変換
   - execution/                     — Execution 関連（Broker クライアントファクトリ等）
     - broker_factory.py
     - execution_engine.py

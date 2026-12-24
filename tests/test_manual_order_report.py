@@ -149,8 +149,8 @@ def test_supervised_list_missing_or_stale_is_warned(conn):
 
 
 def test_supervised_buy_candidate_is_warned(conn):
-    _seed_supervised(conn, code="7203")
-    assert any("含まれています: 7203" in w for w in _collect(conn).warnings)
+    _seed_supervised(conn, code="72030")
+    assert any("含まれています: 72030" in w for w in _collect(conn).warnings)
 
 
 # --- evening ---
@@ -840,7 +840,7 @@ def test_unsized_buy_signals_listed(conn):
     md = format_markdown(r)
     assert "## 株数 0 の BUY シグナル（1 件）" in md
     assert "武田薬品" in md
-    assert "株数 0 で見送り 1件: 4502" in format_line_message(r)
+    assert "株数 0 で見送り 1件:\n  4502 武田薬品" in format_line_message(r)
     assert "株数 0 1 件" in format_cli_summary(r)
 
 
