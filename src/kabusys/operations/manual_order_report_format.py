@@ -274,9 +274,10 @@ def format_line_message(report: ManualOrderReport, *, max_buys: int = 10) -> str
             if b.skip_reason and b.skip_reason not in " / ".join(r.buy_skip_reasons):
                 lines.append(f"  {b.code} {b.name}: {b.skip_reason}")
     if r.unsized_buys:
-        codes = ", ".join(b.code for b in r.unsized_buys[:max_buys])
-        more = f" 他 {len(r.unsized_buys) - max_buys} 件" if len(r.unsized_buys) > max_buys else ""
-        lines.append(f"株数 0 で見送り {len(r.unsized_buys)}件: {codes}{more}")
+        lines.append(f"株数 0 で見送り {len(r.unsized_buys)}件:")
+        lines += [f"  {b.code} {b.name}" for b in r.unsized_buys[:max_buys]]
+        if len(r.unsized_buys) > max_buys:
+            lines.append(f"  … 他 {len(r.unsized_buys) - max_buys} 件")
     lines.append(f"SELL {len(r.sell_candidates)}件" + (":" if r.sell_candidates else ""))
     for s in r.sell_candidates:
         line = f"  {s.code} {s.name}"

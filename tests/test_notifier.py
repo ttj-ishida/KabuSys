@@ -118,6 +118,31 @@ class TestLineNotifierSend:
         assert len(sent_text) <= 5000
         assert sent_text.endswith("...(省略)")
 
+    def test_send_stock_lines_as_flex(self):
+        """銘柄行を含む通知は Flex Message で送る"""
+        with patch("kabusys.operations.notifier.requests") as mock_req:
+            mock_req.post.return_value = MagicMock(status_code=200)
+            assert _notifier().send("BUY銘柄:\n  72030 トヨタ  100株") is True
+        mock_req.post.assert_called_once()
+        assert mock_req.post.call_args[1]["json"]["messages"][0]["type"] == "flex"
+
+    def test_send_falls_back_to_text_when_flex_rejected(self):
+        """Flex が 400 → 同じ内容をテキストで送り直す"""
+        msg = "BUY銘柄:\n  72030 トヨタ  100株"
+        with patch("kabusys.operations.notifier.requests") as mock_req:
+            mock_req.post.side_effect = [MagicMock(status_code=400), MagicMock(status_code=200)]
+            assert _notifier().send(msg) is True
+        assert mock_req.post.call_count == 2
+        sent = mock_req.post.call_args[1]["json"]["messages"][0]
+        assert sent == {"type": "text", "text": msg}
+
+    def test_send_does_not_resend_on_server_error(self):
+        """5xx は二重送信を避けるため送り直さない"""
+        with patch("kabusys.operations.notifier.requests") as mock_req:
+            mock_req.post.return_value = MagicMock(status_code=500)
+            assert _notifier().send("  72030 トヨタ") is False
+        mock_req.post.assert_called_once()
+
 
 from kabusys.operations.notifier import NullNotifier, build_notifier  # noqa: E402
 
